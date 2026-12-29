@@ -1,12 +1,8 @@
 # claude-code-handoff
 
-Claude Code sessions run out of context. When that happens you either
-start over from a blank slate or trust an auto-compacted digest you
-never read.
-
-This tool gives you a third option. At the end of a session it writes a
-short handoff file you can actually read, and the next session in the
-same project loads it automatically. You pick up where you left off.
+Use `/handoff` to save what the next session needs to know. A fresh
+session loads the brief. Git details, history and crash backups stay on
+disk until needed.
 
 - **Works in:** the Claude Code CLI and the desktop app, in git and
   non-git projects.
@@ -27,66 +23,54 @@ Then, in that project:
 
 | Command | When to use it |
 |---|---|
-| `/handoff` | At the end of a working session. Writes the snapshot and your notes. |
-| `/handoff-recover` | When a new session shows an `ACTION: RUN /handoff-recover` banner. |
-| `/handoff-more` | When you want older handoffs, not just the latest one. |
+| `/handoff` | Save a decision, constraints, checks, open work and the next step. |
+| `/handoff recover` or `/handoff-recover` | Pick a crashed session and preview its saved turns and final exchange. |
+| `/handoff history` or `/handoff-more` | Pick an older archived handoff. |
 
-Start a new session and the handoff is already there. Loading,
-per-turn backups, and the context nudge all run through hooks, so
-there is nothing else to remember.
+**To upgrade**, re-run the installer with the same scope, project and
+`--local` setting you used before. Restart Claude Code. A pull alone
+doesn't rewrite hook commands. No uninstall or data migration is needed.
 
-**A tip on timing:** run `/handoff` while there is still room to think,
-with 30 to 50% of the context left. At 5% the summary will be poor.
+## What changes in brief mode
 
-## What you get
+- One explicit save writes a signed snapshot and archives the previous
+  curated handoff (five by default). Only the brief and short verified
+  constraints load on a fresh start or clear. Resume, fork and compact
+  events do not inject the handoff again.
+- Skills are user-invoked. A single UI reminder appears at 75% of the
+  live meter, or 100,000 measured input tokens without a usable meter.
+  PostCompact resets the reminder. You decide when to save.
+- The Stop hook keeps the existing per-turn backups. A crash before Stop
+  can leave more text in Claude Code's transcript. Recovery reads beyond
+  the saved cursor. The preview is capped at 4 KiB from each source.
+  Saved files are never shortened by the preview. Ask to save the
+  recovered summary when ready.
+- If a brief is missing or damaged, use history or recovery. Work that
+  never reached either the transcript or the backup cannot be recovered.
+  Review [privacy and retention](PRIVACY.md) before sharing any logs.
+- The [cross-session overwrite guard](docs/reference.md#cross-session-overwrite-guard)
+  remains active. A busy or changed handoff stops a brief save. Check
+  the other session before retrying.
 
-**Picking up where you left off**
+To keep the earlier hook behavior, export `HANDOFF_MODE=full` before
+starting Claude Code. The slash commands stay lightweight in both modes.
 
-- A snapshot of where things stand: git state plus a written summary
-  of decisions, open questions, and next steps.
-- That snapshot loads into your next session in the same project. No
-  copy-paste, no kickoff prompt.
-- A history of past handoffs (the last 5 by default) that you can pull
-  back in with `/handoff-more`.
+## Measuring context
 
-**Not losing work**
+In an isolated replay of one fresh start, 17 prompts and one save, the
+handoff contributed **1,373 characters**, down from **38,290** (96.4%).
+This measures hook text and skill source. It excludes the conversation,
+tool calls, generated notes and Claude's own formatting. Token counts
+and cost depend on the model and session.
 
-- Your written notes stay put. If a later session ends without running
-  `/handoff`, the handoff you wrote is kept as it is, and one line is
-  added under its notes saying a later session ran and where its raw
-  turn log is.
-- If you never ran `/handoff` at all, a session ending or a compaction
-  still leaves a mechanical git-state snapshot behind.
-- Every turn is appended to a backup, so a crashed or killed session
-  can be reconstructed afterwards with `/handoff-recover`.
-- If the handoff file is missing, empty, or damaged, the next session
-  builds a stand-in from your history and backups. It is labeled
-  `AUTO-REBUILT`, never written to disk, and never signed.
-- An older session that you resume cannot overwrite a newer session's
-  handoff. The write is refused instead. See the
-  [cross-session overwrite guard](docs/reference.md#cross-session-overwrite-guard).
+Reproduce against the same baseline from the repository root with Python 3.
+The script runs both installers in temporary homes. Use trusted checkouts.
 
-**Staying ahead of a full context**
-
-- A nudge appears when context reaches 30% of the window, then again
-  every 5 points. If the window size is unknown, it appears at 100k
-  tokens instead.
-- The point is to hand off while Claude is still sharp enough to write
-  a good summary. That also means less re-processing and fewer wasted
-  tokens.
-
-**Worktrees**
-
-- A session in a linked git worktree that has no handoff of its own
-  loads the main checkout's handoff, standing rules included.
-- It is never asked to recover a session that did not run there.
-
-**Trust**
-
-- Each handoff is signed with a key that stays on your machine.
-- Only rules with a valid signature load as binding. A cloned repo
-  cannot plant standing rules for your next session; anything unsigned
-  loads as plain reference text.
+```bash
+git worktree add --detach ../handoff-before ee61844ecf341b2e626928c6c627d349fdc83d4e
+python3 tools/measure_context.py ../handoff-before
+git worktree remove ../handoff-before
+```
 
 ## Install
 
@@ -189,8 +173,7 @@ tool you removed.
   every-project to one-project wiring), use
   `./install.sh --uninstall --keep-secret`. Your existing handoffs keep
   verifying.
-- Without `--keep-secret`, existing signed handoffs still load. Their
-  rules just load as reference text instead of binding rules, and
+- Without `--keep-secret`, existing signed handoffs still load. Brief mode omits their unverified rules, and
   `/handoff` signs new ones with a fresh key.
 - A project-scope uninstall never removes the key.
 
@@ -265,8 +248,8 @@ Three more tools are used when they are present:
 
 - **`git`:** outside a git repository the snapshot leaves out the git
   sections and treats the project directory as the root.
-- **`openssl`:** without it handoffs are not signed, so standing rules
-  load as reference text instead of binding rules.
+- **`openssl`:** without it brief mode omits unverified rules and labels
+  the notes as unverified.
 - **`perl`:** without it the per-turn backups keep some transcript
   noise that would otherwise be stripped.
 
@@ -276,11 +259,11 @@ The installer wires seven hooks into the project's settings file:
 
 | Hook | What it does |
 |---|---|
-| `SessionStart` | Loads the latest handoff into the new session. |
+| `SessionStart` | Loads brief notes and verified constraints on startup or clear. |
 | `Stop` | Appends the finished turn to a backup and records context usage. |
 | `UserPromptSubmit` | Shows the nudge toward `/handoff` as context fills. |
-| `SessionEnd` | Safety net. Keeps a handoff you wrote, or writes a git-state snapshot if you never wrote one. |
-| `PreCompact` | The same safety net, just before a compaction. |
+| `SessionEnd` | Preserves the brief and salvages linked worktree backups. |
+| `PreCompact` | Also salvages linked worktree backups before compaction. |
 | `PostCompact` | Resets the context measurements so the freed window counts as fresh. |
 | `WorktreeRemove` | Saves a removed worktree's handoff and turn backups into the main checkout. |
 
@@ -296,7 +279,6 @@ through `HANDOFF_*` environment variables in your shell rc file
 (`~/.bashrc`, `~/.zshrc`), for example:
 
 - how many old handoffs to keep,
-- the context-window size the nudge assumes,
 - how eagerly the nudge fires,
 - whether trusted rules are enabled.
 

@@ -24,8 +24,8 @@ fi
 # them there, update here too — that mismatch failing IS this test working.
 # shellcheck disable=SC2016  # $HOME is literal in the stored strings
 {
-  CANON_SE='bash $HOME/.claude/bin/write_handoff.sh --if-curated >/dev/null 2>&1 || true'
-  CANON_SL='bash $HOME/.claude/bin/handoff_statusline.sh 2>/dev/null'
+  CANON_SE='bash "$HOME/.claude/bin/write_handoff.sh" --if-curated --brief >/dev/null 2>&1 || true'
+  CANON_SL='bash "$HOME/.claude/bin/handoff_statusline.sh" 2>/dev/null'
 }
 
 SRC_DIR="$(mktemp -d)"
@@ -100,7 +100,7 @@ rm -rf "$HOME_DIR"
 read -r -d '' STALE_PC <<'JSON' || true
 { "hooks": {
   "SessionEnd": [ { "hooks": [
-    { "type": "command", "command": "bash $HOME/.claude/bin/write_handoff.sh --if-curated >/dev/null 2>&1 || true" }
+    { "type": "command", "command": "bash \"$HOME/.claude/bin/write_handoff.sh\" --if-curated --brief >/dev/null 2>&1 || true" }
   ] } ],
   "PreCompact": [ { "hooks": [
     { "type": "command", "command": "bash $HOME/.claude/bin/write_handoff.sh >/dev/null 2>&1 || true" }
@@ -124,7 +124,7 @@ read -r -d '' STALE_PLUS_CURRENT <<'JSON' || true
 { "hooks": {
   "SessionEnd": [
     { "hooks": [ { "type": "command", "command": "bash $HOME/.claude/bin/write_handoff.sh >/dev/null 2>&1 || true" } ] },
-    { "hooks": [ { "type": "command", "command": "bash $HOME/.claude/bin/write_handoff.sh --if-curated >/dev/null 2>&1 || true" } ] }
+    { "hooks": [ { "type": "command", "command": "bash \"$HOME/.claude/bin/write_handoff.sh\" --if-curated --brief >/dev/null 2>&1 || true" } ] }
   ]
 } }
 JSON

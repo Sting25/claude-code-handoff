@@ -41,7 +41,7 @@ has() { case "$1" in *"$2"*) echo yes ;; *) echo no ;; esac; }
 # --- A. fresh install wires the new surface ----------------------------------
 run_install __ABSENT__
 check "fresh: exit 0"                    0   "$RC"
-check "fresh: PreCompact present"        yes "$(has "$(sj '.hooks.PreCompact[0].hooks[0].command')" 'write_handoff.sh --if-curated')"
+check "fresh: PreCompact present"        yes "$(has "$(sj '.hooks.PreCompact[0].hooks[0].command')" 'write_handoff.sh" --if-curated --brief')"
 check "fresh: PreCompact has no matcher" null "$(sj '.hooks.PreCompact[0].matcher // "null"')"
 check "fresh: PostCompact present"       yes "$(has "$(sj '.hooks.PostCompact[0].hooks[0].command')" 'handoff_compact_reset.sh')"
 check "fresh: statusLine wired"          yes "$(has "$(sj '.statusLine.command')" 'handoff_statusline.sh')"

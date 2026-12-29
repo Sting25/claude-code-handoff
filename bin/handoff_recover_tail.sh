@@ -22,6 +22,7 @@
 #
 # Usage:
 #   handoff_recover_tail.sh <session_id>
+#   handoff_recover_tail.sh --list | --history | --preview <session_id>
 #
 # Prints the recovered tail to stdout (empty if the dump is already complete).
 # Exits 0 in all non-usage cases — a missing transcript or an up-to-date dump is
@@ -48,6 +49,11 @@
 
 set -euo pipefail
 
+mode='tail'
+case "${1:-}" in
+  --list|--history) mode="$1" ;;
+  --preview) mode="$1"; shift ;;
+esac
 session_id="${1:-}"
 if [[ -z "$session_id" ]]; then
   echo "usage: handoff_recover_tail.sh <session_id>" >&2
@@ -100,6 +106,33 @@ else
   [[ -z "$repo_root" ]] && { echo "handoff_recover_tail.sh: cannot resolve project dir and HANDOFF_BACKUP_DIR unset" >&2; exit 0; }
   backup_dir="$repo_root/.claude/handoff_backups"
 fi
+if [[ -L "${backup_dir%/*}" || -L "$backup_dir" ]]; then
+  echo 'Refusing symlinked backup path.' >&2
+  exit 2
+fi
+if [[ "$mode" == --list || "$mode" == --history ]]; then
+  # Do not emit raw paths, labels or document contents during discovery.
+  # Include sessions interrupted before their first Stop (marker only).
+  {
+    for path in "$backup_dir"/handoff_raw_*.md "$backup_dir"/.session_started_* "${backup_dir%/*}"/handoff_history/handoff_*.md; do
+      [[ -f "$path" && ! -L "$path" && ! -L "${path%/*}" ]] || continue
+      name="${path##*/}"
+      if [[ "$mode" == --history ]]; then
+        [[ "$name" =~ ^handoff_[0-9_-]+\.md$ ]] || continue
+        id="$name"; kind=archive
+      elif [[ "$name" == .session_started_* ]]; then
+        id="${name#.session_started_}"; kind=marker
+        [[ "$id" =~ ^[a-zA-Z0-9_-]+$ && ! -f "$backup_dir/handoff_raw_$id.md" ]] || continue
+      else
+        [[ "$name" =~ ^handoff_raw_([a-zA-Z0-9_-]+)\.md$ ]] || continue
+        id="${BASH_REMATCH[1]}"; kind=dump
+      fi
+      stamp="$(stat -c %Y "$path" 2>/dev/null || stat -f %m "$path" 2>/dev/null)" || continue
+      printf '%s %s %s\n' "$stamp" "$kind" "$id"
+    done
+  } | sort -rn | sed -n '1,10p'
+  exit 0
+fi
 cursor_file="$backup_dir/.handoff_raw_${session_id}.cursor"
 # Companion dump file. handoff_turn_append.sh writes it FIRST (creating the
 # dump on its first fire), appends the turn, then writes the cursor last
@@ -108,6 +141,20 @@ cursor_file="$backup_dir/.handoff_raw_${session_id}.cursor"
 # the cursor-read block.
 dump_file="$backup_dir/handoff_raw_${session_id}.md"
 
+if [[ -L "$cursor_file" || -L "$dump_file" ]]; then
+  echo 'Refusing symlinked recovery files.' >&2
+  exit 2
+fi
+if [[ "$mode" == --preview ]]; then
+  if [[ -f "$dump_file" ]]; then
+    printf 'Saved turns (last 4096 bytes)\n'
+    tail -c 4096 "$dump_file"
+  fi
+  printf '\nTranscript beyond cursor (last 4096 bytes)\n'
+  bash "${BASH_SOURCE[0]}" "$session_id" | tail -c 4096
+  exit 0
+fi
+
 # --- Locate the transcript JSONL ---
 # Session ids are globally-unique UUIDs, so glob the projects tree for
 # <id>.jsonl rather than reconstructing Claude Code's cwd->slug path encoding
@@ -115,7 +162,7 @@ dump_file="$backup_dir/handoff_raw_${session_id}.md"
 if [[ -n "${HANDOFF_RECOVER_TRANSCRIPT:-}" ]]; then
   transcript="$HANDOFF_RECOVER_TRANSCRIPT"
 else
-  projects_dir="${HANDOFF_PROJECTS_DIR:-$HOME/.claude/projects}"
+  projects_dir="${HANDOFF_PROJECTS_DIR:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects}"
   transcript=""
   # The <id>.jsonl LEAF is unique, but the SLUG directory above it is not:
   # Claude Code mints a new project-slug dir when a project is renamed, moved,

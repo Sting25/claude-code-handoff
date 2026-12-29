@@ -129,7 +129,19 @@ read_hook_payload() {
   fi
 }
 hook_payload=""
-[[ -t 0 ]] || hook_payload="$(read_hook_payload)"
+notes=""
+# Explicit curation accepts a quoted here-document, never hook JSON. Keep
+# the notes out of command-line arguments and publish the signed doc once.
+if [[ "${1:-}" == --notes ]]; then
+  shift
+  notes="$(cat)"
+  if [[ ! "$notes" =~ [^[:space:]] || "$notes" == *'<!-- HANDOFF_'* ]]; then
+    echo 'Expected nonempty notes without reserved handoff markers.' >&2
+    exit 2
+  fi
+else
+  [[ -t 0 ]] || hook_payload="$(read_hook_payload)"
+fi
 
 # >>> AGENT_ID_GUARD (keep identical in all six hook scripts; tests/test_agent_id_guard.sh diffs them)
 # --- Subagent guard (issue #145). Hook payloads from inside a subagent carry a
@@ -302,6 +314,7 @@ can_sign() {
     && type handoff_mac_compute >/dev/null 2>&1
 }
 
+BRIEF=0
 IF_CURATED=0
 RESTAMP=0
 TAKEOVER=0
@@ -310,6 +323,10 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --if-curated)
       IF_CURATED=1
+      shift
+      ;;
+    --brief)
+      [[ "${HANDOFF_MODE:-}" == full ]] || BRIEF=1
       shift
       ;;
     --restamp)
@@ -353,6 +370,11 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+if [[ -n "$notes" ]] && (( RESTAMP || IF_CURATED )); then
+  echo '--notes cannot be combined with hook or restamp modes.' >&2
+  exit 2
+fi
 
 # Writer identity (issue #63); see --session-id above for precedence.
 writer_session_id=""
@@ -1264,7 +1286,7 @@ handoff_extract_rules_body() {  # <path>
 backup_dir="$handoff_dir/handoff_backups"
 # Rules fences carried from a stale, provenance-verified doc into this write
 # (#125); empty = emit the normal Rules placeholder. Set ONLY by the
-# --if-curated stale-refresh path below.
+# --if-curated stale refresh or an explicit --notes save.
 carried_rules=""
 carried_from=""
 carried_source_archived=0
@@ -1288,6 +1310,13 @@ worktree_salvage() {
   fi
   return 0
 }
+# In brief mode Stop is the automatic backup. Never rewrite the last
+# deliberate save on exit or compaction. Preserve linked worktree salvage.
+if (( BRIEF && IF_CURATED )); then
+  worktree_salvage
+  exit 0
+fi
+
 # Keep curated Notes, add a pointer (issue #235, owner decision 2026-11-20).
 #
 # Why: the #125 stale refresh below used to rotate a curated doc into
@@ -1520,6 +1549,20 @@ if (( IF_CURATED )); then
   fi
 fi
 
+# Snapshot before checking the author. Archive this copy under the lock
+# only if current still matches, so a crash never leaves a missing current.
+if [[ -n "$notes" && -f "$handoff_path" && ! -L "$handoff_path" ]]; then
+  restamp_src="$(mktemp "$handoff_dir/.handoff_pre.XXXXXX")"
+  cp -p "$handoff_path" "$restamp_src"
+  chmod 600 "$restamp_src"
+  if can_sign && type handoff_provenance_ok >/dev/null 2>&1 \
+     && handoff_provenance_ok "$handoff_path" "$repo_root" "$handoff_relpath"; then
+    carried_rules="$(handoff_extract_rules_body "$handoff_path" | handoff_sanitize_markers)"
+    carried_from="(prior save)"
+    if (( HISTORY_KEEP > 0 )); then carried_source_archived=1; fi
+  fi
+fi
+
 # ----- Cross-session overwrite guard (issue #63) -----------------------------
 # See the header comment above for the firing predicate and env knob.
 overwrite_guard_mode="${HANDOFF_OVERWRITE_GUARD:-block}"
@@ -1674,6 +1717,11 @@ if [[ "${HANDOFF_NO_GITIGNORE_BOOTSTRAP:-0}" != "1" ]]; then
     # verbatim session content — including anything sensitive surfaced in
     # tool output — so they must never be committable.
     bootstrap_gitignore ".claude/handoff_backups/"
+    if [[ -n "$notes" ]]; then
+      # SIGKILL bypasses cleanup. Keep interrupted saves out of git.
+      bootstrap_gitignore ".claude/.handoff_current.*"
+      bootstrap_gitignore ".claude/.handoff_pre.*"
+    fi
     # The pin is local operational state, same class as the handoff itself.
     # Only auto-ignore when it sits inside the repo (the default and the
     # common override); an out-of-tree override is the user's to manage.
@@ -2297,7 +2345,7 @@ EOF
   # stray "next session should..." sentence can't become law — and even
   # marked content binds only when the document's provenance verifies.
   #
-  # carried_rules (#125) is set only by the --if-curated stale-refresh path,
+  # carried_rules (#125) can come from a stale refresh or a --notes save,
   # and only from a doc whose provenance verified; see that block. It is
   # emitted in place of the placeholder so this freshly signed doc keeps the
   # fences binding, preceded by a single-line comment naming the source doc
@@ -2322,14 +2370,18 @@ EOF
   echo '---'
   echo
   printf '%s\n\n' "$HANDOFF_NOTES_HEADING"
-  printf '%s\n' "$HANDOFF_PLACEHOLDER_SENTINEL"
-  printf '\n'
-  printf '_The /handoff skill should replace this entire block (sentinel\n'
-  printf 'comment included) with curated decisions, in-flight tracks, open\n'
-  printf 'questions, and "next session should start with X" notes. The auto-\n'
-  printf 'snapshot above captures git state; the prose below captures intent\n'
-  printf 'that only the conversation knows. The sentinel above is how the\n'
-  printf 'SessionEnd safety-net detects whether curation has happened._\n'
+  if [[ -n "$notes" ]]; then
+    printf '%s\n' "$notes"
+  else
+    printf '%s\n' "$HANDOFF_PLACEHOLDER_SENTINEL"
+    printf '\n'
+    printf '_The /handoff skill should replace this entire block (sentinel\n'
+    printf 'comment included) with curated decisions, in-flight tracks, open\n'
+    printf 'questions, and "next session should start with X" notes. The auto-\n'
+    printf 'snapshot above captures git state; the prose below captures intent\n'
+    printf 'that only the conversation knows. The sentinel above is how the\n'
+    printf 'SessionEnd safety-net detects whether curation has happened._\n'
+  fi
 } > "$handoff_tmp"
 
 # Provenance stamp (issue #42): HMAC-SHA256 the fully-built document with the
@@ -2417,6 +2469,10 @@ else
     fi
   done
   if (( ! write_lock_held )); then
+    if [[ -n "$notes" ]]; then
+      echo 'Handoff busy. Retry without overwriting the other save.' >&2
+      exit 3
+    fi
     echo "write_handoff.sh: write lock $write_lock_dir still held after ~1s; proceeding without it (an explicit run must not deadlock)." >&2
   fi
 fi
@@ -2425,7 +2481,15 @@ fi
 # Any failure during the doc build above leaves handoff_current.md untouched
 # (the EXIT trap just removes the tmp); the destructive window is reduced to
 # the two renames here and below — and is serialized by the write lock.
-rotate_existing_handoff
+if [[ -z "$notes" ]]; then
+  rotate_existing_handoff
+elif [[ -L "$handoff_path" ]] || { [[ -n "$restamp_src" ]] && ! cmp -s "$handoff_path" "$restamp_src"; } \
+     || { [[ -z "$restamp_src" ]] && [[ -e "$handoff_path" ]]; }; then
+  echo 'Handoff changed during save. Review it before retrying.' >&2
+  exit 3
+elif [[ -n "$restamp_src" ]]; then
+  handoff_path="$restamp_src" rotate_existing_handoff
+fi
 prune_history || true   # a prune failure must never abort the handoff write
 
 # Atomic, symlink-safe publish: mv replaces the destination NAME, so it can't be
@@ -2443,5 +2507,8 @@ fi
 # the doc, when curated) into the main checkout (#142). Outside the lock: it
 # only reads here and writes elsewhere.
 worktree_salvage
+if [[ -n "$notes" ]] && (( in_git )) && type handoff_worktree_copy >/dev/null 2>&1; then
+  handoff_worktree_copy "$handoff_path" "$repo_root" || true
+fi
 
 echo "$handoff_path"
