@@ -6,6 +6,25 @@ the full detail. For the design philosophy behind the pattern, see
 [handoff-pattern.md](handoff-pattern.md); for the skill spec and full
 env-var list, see [skills/handoff/README.md](../skills/handoff/README.md).
 
+## Brief mode (default after installing)
+
+The installed hooks pass `--brief`. **The detailed legacy hook flows
+below describe full mode** (`HANDOFF_MODE=full` or unflagged scripts).
+Both modes share file layouts, signing, project resolution, retention,
+worktree salvage and the per-turn recorder. Both use user-only skills.
+
+| Operation | Brief mode |
+|---|---|
+| Save | `write_handoff.sh --notes` reads plain text from stdin. Pass this flag first. The session ID comes from Claude Code or `--session-id`. No placeholder edit or restamp is needed. |
+| Startup and clear | First 650 characters of Notes, up to 300 characters of verified constraints or a pointer, plus short status hints. Raw dumps and archives stay on disk. |
+| Resume, fork or compaction | No handoff text. Origin tracking still runs. |
+| UserPromptSubmit | One UI message at `HANDOFF_CTX_THRESHOLD_PCT` (default 75) or `HANDOFF_CTX_THRESHOLD_TOKENS` (default 100000) if only measured tokens are available. No percentage inferred from model names. Missing backup warnings are separate. |
+| Status line | Current usage supplies tokens. The live meter and full window percentage are labeled separately when they differ. |
+| SessionEnd and PreCompact | Preserve the last save. Salvage linked worktree data without writing placeholders or later-session pointers. |
+| Recovery | `handoff_recover_tail.sh --list` shows up to ten candidates, including starts without Stop. `--preview ID` reads the last 4096 bytes each of saved turns and the remaining transcript. The bare ID returns the full tail. `--history` lists archived handoffs. |
+
+The full-mode instructions below about self-invocation, editing placeholder text and restamping apply only to older clients. Use the [current commands](../README.md#quick-start) for new saves.
+
 ## Contents
 
 - [The four paths in detail](#the-four-paths-in-detail)

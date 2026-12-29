@@ -1,19 +1,22 @@
 # ------------------------------------------------------------------ settings.json
 
 print_manual_snippet() {
+  # The fallback runs even when jq is unavailable. Quote the literal
+  # double quotes in hook commands for the JSON example.
+  local q='"' escaped='\"'
   cat <<EOF
 
 Paste this into $settings under "hooks" and "permissions":
 
 {
   "hooks": {
-    "SessionStart":      [{ "hooks": [{ "type": "command", "command": "$ss_cmd" }] }],
-    "SessionEnd":        [{ "hooks": [{ "type": "command", "command": "$se_cmd" }] }],
-    "PreCompact":        [{ "hooks": [{ "type": "command", "command": "$pc_cmd" }] }],
-    "PostCompact":       [{ "hooks": [{ "type": "command", "command": "$post_cmd" }] }],
-    "WorktreeRemove":    [{ "hooks": [{ "type": "command", "command": "$wr_cmd" }] }],
-    "Stop":              [{ "hooks": [{ "type": "command", "command": "$st_cmd" }] }],
-    "UserPromptSubmit":  [{ "hooks": [{ "type": "command", "command": "$up_cmd" }] }]
+    "SessionStart":      [{ "hooks": [{ "type": "command", "command": "${ss_cmd//"$q"/"$escaped"}" }] }],
+    "SessionEnd":        [{ "hooks": [{ "type": "command", "command": "${se_cmd//"$q"/"$escaped"}" }] }],
+    "PreCompact":        [{ "hooks": [{ "type": "command", "command": "${pc_cmd//"$q"/"$escaped"}" }] }],
+    "PostCompact":       [{ "hooks": [{ "type": "command", "command": "${post_cmd//"$q"/"$escaped"}" }] }],
+    "WorktreeRemove":    [{ "hooks": [{ "type": "command", "command": "${wr_cmd//"$q"/"$escaped"}" }] }],
+    "Stop":              [{ "hooks": [{ "type": "command", "command": "${st_cmd//"$q"/"$escaped"}" }] }],
+    "UserPromptSubmit":  [{ "hooks": [{ "type": "command", "command": "${up_cmd//"$q"/"$escaped"}" }] }]
   },
   "permissions": {
     "allow": [
@@ -26,7 +29,7 @@ Paste this into $settings under "hooks" and "permissions":
       "$perm_wr"
     ]
   },
-  "statusLine": { "type": "command", "command": "$sl_cmd" }
+  "statusLine": { "type": "command", "command": "${sl_cmd//"$q"/"$escaped"}" }
 }
 
 NOTE: only add the "statusLine" key if you don't already have a statusLine
@@ -282,7 +285,7 @@ maybe_install_statusline() {
     return
   fi
   echo "  skip    statusLine (you already have one — to use handoff's instead, set"
-  echo "          \"statusLine\": {\"type\": \"command\", \"command\": \"$sl_cmd\"}"
+  jq -nrc --arg command "$sl_cmd" '{statusLine: {type: "command", command: $command}}'
   echo "          yourself, or call our script from your existing statusline command)"
 }
 

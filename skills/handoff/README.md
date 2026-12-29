@@ -1,34 +1,9 @@
-# /handoff — auto-snapshot session state for clean session restarts
+# Handoff
 
-A user-wide Claude Code skill that solves "context window fills up
-mid-task and the next session starts blind." Invoke `/handoff` at any
-clean boundary (commit lands, track wraps, your meter is getting tight)
-— it writes a structured snapshot of the current repo's state, the next
-session reads it on startup, and nothing important gets lost across the
-restart.
-
-## What it does
-
-When you run `/handoff`:
-
-1. Snapshots the current git repo: HEAD, branch, recent commits,
-   working-tree state.
-2. **Optional:** if you've configured a sibling "substrate" repo
-   (`HANDOFF_SUBSTRATE_NAME` env var — useful for shared decisions /
-   RFCs / cross-project coordination repos), snapshots that too.
-3. Lists in-flight (untracked / modified) `.md` files under the
-   configured directories (default: `docs/`; set `HANDOFF_INFLIGHT_DIRS`
-   to add more, e.g. `"docs design rfcs"`).
-4. Writes everything to `<repo>/.claude/handoff_current.md`.
-5. Prompts the assistant to append a `## Notes from this session`
-   prose block capturing decisions, in-flight tracks, open questions —
-   the things git can't see.
-6. Prints a loud, deliberate `-*-*-` banner telling you to start a new
-   session.
-
-When you start a new session in the same repo, the `SessionStart` hook
-loads `<repo>/.claude/handoff_current.md` automatically as context. No
-manual copy-paste, no kickoff prompt to remember.
+Use [quick start](../../README.md#quick-start) for installation and
+[brief mode](../../docs/reference.md#brief-mode-default-after-installing)
+for current behavior. The detailed hook examples and settings below
+describe the compatibility profile (`HANDOFF_MODE=full`).
 
 ## Components
 
@@ -258,30 +233,10 @@ Manual install:
 
 ## Use
 
-The two write paths capture different things:
-
-- **`/handoff` (manual, preferred):** writes the git snapshot AND
-  asks the assistant to append a "Notes from this session" prose
-  block — decisions, open questions, "next session should start with
-  X." This is the only path that captures intent. Practical rule of
-  thumb: invoke at 30-50% context remaining, not at 5% — quality
-  degrades well before the meter runs out, and you want the
-  reflection to happen while the model is still sharp.
-- **`SessionEnd` hook (automatic, safety net):** fires
-  `write_handoff.sh --if-curated` silently on clean session exit
-  (`/exit`, Ctrl-D, etc.). When there are no curated Notes to keep it
-  captures git state only: the "Notes from this session" block stays as
-  a placeholder because no model is in the loop. Curated Notes are left
-  in place (see the `SessionEnd` hook role above). Doesn't fire on
-  SIGKILL or a closed terminal; the `Stop` hook's per-turn raw-dump
-  backup covers that case.
-
-The read path is the same for both:
-
-- **Auto-load on session start:** the `SessionStart` hook reads
-  `.claude/handoff_current.md` into context. Nothing for you to do.
-- **Self-policing:** with the optional rule installed, the assistant
-  flags context-pressure and offers to run the skill.
+Run `/handoff` to save and stop at a clean boundary. Start a fresh
+session in the project to pick up the brief. Use `/handoff history` to
+read an archive, or `/handoff recover` to choose a session after a crash.
+Recovery changes the current brief only if you request a save.
 
 ## Customize
 
@@ -463,21 +418,6 @@ ASKs between teams). The skill snapshots both the current repo AND the
 substrate so the next session sees both pictures at once. If you don't
 have a substrate repo, leave `HANDOFF_SUBSTRATE_NAME` unset; the skill
 just skips that section.
-
-### Self-policing triggers (RULES.md or SKILL.md)
-
-Default: trigger on (a) clean boundaries after meaningful work and
-(b) any user signal about context pressure. To change behavior — e.g.
-"only suggest at end-of-day," "ask after every commit no matter how
-small," etc. — edit the rule in your `RULES.md`. The assistant
-follows what you write there.
-
-### Banner style (SKILL.md)
-
-The `-*-*-` border is intentionally loud. To soften (or sharpen), edit
-the banner block in `SKILL.md`. Note that the skill explicitly
-instructs the assistant NOT to soften it on its own — you have to edit
-the spec.
 
 ### Skip `.gitignore` auto-bootstrap
 

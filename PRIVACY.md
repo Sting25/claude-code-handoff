@@ -39,15 +39,22 @@ kind — the shipped scripts contain no `curl`, `wget`, or socket calls.
   (only when the installer replaced a symlink that was already there).
 - Short-lived temporary files during atomic writes, created alongside
   their target files in the directories above (with a rare fallback to
-  the system temp dir if a target directory isn't writable). At each
-  session start the loader also buffers its output (the handoff text
+  the system temp dir if a target directory isn't writable). In full mode the
+  session start loader also buffers its output (the handoff text
   it is about to load) in a temporary file in the system temp dir
   (`$TMPDIR`, else `/tmp`) and deletes it when it exits.
 
 ## What leaves your machine
 
-Nothing — unless you yourself commit and push a `.claude/` handoff
-file. Handoff files can contain session notes (summaries of your work,
+The scripts do not send network requests. Claude Code includes hook
+context and tool results in its conversation. In brief mode this can
+include saved notes and verified constraints. Selecting a recovery or
+history entry can also send conversation excerpts to your configured
+model provider. Raw backups may contain sensitive text. Inspect them
+locally before requesting a preview if that matters. Full mode can also
+load backup excerpts automatically.
+
+Handoff files can contain session notes (summaries of your work,
 file paths, decisions), so treat them like any other working notes.
 The tool automatically adds its artifact paths to the project's
 `.gitignore` (skippable with `HANDOFF_NO_GITIGNORE_BOOTSTRAP=1`), and

@@ -21,9 +21,8 @@
 # Token derivation order (deliberate):
 #   1. context_window.current_usage sum (input + cache_read + cache_creation —
 #      the same sum /context shows and the Stop hook records)
-#   2. used_percentage x context_window_size / 100 (used_percentage has existed
-#      since CC 2.1.6 and always had current-usage semantics)
-#   3. omit tokens entirely.
+#   2. Otherwise omit tokens. The live percentage may be relative to the
+#      compaction threshold, while window is the full model capacity.
 # `total_input_tokens` / `total_output_tokens` are NEVER read: their semantics
 # flipped at CC 2.1.132 (cumulative -> current), so on older CC they'd be a
 # confidently-wrong "measured" number. The order above sidesteps that hazard.
@@ -132,10 +131,6 @@ fi
 tokens=""
 if [[ -n "$usage_sum" ]] && (( usage_sum > 0 )); then
   tokens="$usage_sum"
-elif [[ -n "$pct_raw" && -n "$window" ]]; then
-  # Integer-truncate the percentage; statusline precision doesn't warrant
-  # float math (and bash arithmetic can't do it portably anyway).
-  tokens=$(( window * ${pct_raw%%.*} / 100 ))
 fi
 
 # --- Handoff state for the display segment.
@@ -173,7 +168,12 @@ line=""
 if [[ -n "$tokens" && -n "$window" ]] && (( window > 0 )); then
   seg="$(printf 'ctx %s%% (%sk/%sk)' "$(( tokens * 100 / window ))" \
          "$(( tokens / 1000 ))" "$(( window / 1000 ))")"
+  if [[ -n "$pct_raw" ]] && (( ${pct_raw%%.*} != tokens * 100 / window )); then
+    seg="meter ${pct_raw%%.*}% | full ${seg#ctx }"
+  fi
   line="${line:+$line | }$seg"
+elif [[ -n "$pct_raw" ]]; then
+  line="${line:+$line | }ctx ${pct_raw%%.*}%"
 fi
 line="${line:+$line | }handoff: $handoff_state"
 printf '%s\n' "$line"

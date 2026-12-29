@@ -71,6 +71,7 @@
 # a usage or setup error. Not run in CI by default: it sleeps on purpose
 # (about two and a half minutes of wall time for all five variants) and needs
 # jq, git, openssl and perl.
+# Replay full compatibility hooks. tests/test_brief.sh checks default hooks.
 set -uo pipefail
 
 usage() { sed -n '3,/^set -uo pipefail$/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
@@ -230,7 +231,7 @@ hook_cmd() {
   [ -n "$raw" ] || die "no $1 hook in $PROJ/.claude/settings.json"
   cmd="$(printf '%s' "$raw" | sed -E 's/[[:space:]]*\|\|[[:space:]]*true[[:space:]]*$//; s/[[:space:]]*>\/dev\/null[[:space:]]+2>&1//g; s/[[:space:]]*2>\/dev\/null//g')"
   # shellcheck disable=SC2016  # a regex matching a literal $HOME in the command string
-  printf '%s' "$cmd" | grep -Eq '^bash \$HOME/\.claude/bin/[a-z_]+\.sh( --[a-z-]+)*$' \
+  printf '%s' "$cmd" | grep -Eq '^bash "\$HOME/\.claude/bin/[a-z_]+\.sh"( --[a-z-]+)*$' \
     || die "unexpected $1 hook command shape: $raw"
   printf '%s' "$cmd"
 }
@@ -249,7 +250,7 @@ run_call() {
   # shellcheck disable=SC2016  # the perl program is single-quoted on purpose: perl expands it, not this shell
   ( cd "$cwd" && env -i \
       PATH="$PATH" HOME="$JH" TMPDIR="$JB/tmp" LANG="${LANG:-C}" \
-      CLAUDE_PROJECT_DIR="$PROJ" HANDOFF_SECRET_FILE="$SECRET" \
+      CLAUDE_PROJECT_DIR="$PROJ" HANDOFF_SECRET_FILE="$SECRET" HANDOFF_MODE=full \
       GIT_CONFIG_NOSYSTEM=1 \
       ${extra_env[@]+"${extra_env[@]}"} \
       perl -e '$SIG{PIPE}="DEFAULT"; exec @ARGV or die "exec: $!\n"' "$@" \

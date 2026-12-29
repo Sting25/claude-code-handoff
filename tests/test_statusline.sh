@@ -70,13 +70,15 @@ check "repeat: line still rendered"  yes "$(has "$out" "ctx 60%")"
 check "repeat: no tmp litter"        0   "$litter"
 rm -rf "$repo"
 
-# --- current_usage null -> tokens derived from used_percentage ---------------
+# --- current_usage null -> keep only the meter ---------------
 repo="$(mk_repo)"
 out="$(run_sl "$repo" '{"session_id":"PCT","context_window":{"context_window_size":200000,"used_percentage":42.5,"current_usage":null}}')"
 sl="$repo/.claude/handoff_backups/.ctx_sl_PCT"
-# 42.5 integer-truncates to 42 -> 84000 tokens of 200k.
+# The meter may have a different denominator.
 check "pct-derived: line shows 42%"     yes "$(has "$out" "ctx 42%")"
-check "pct-derived: cache tokens=84000" "tokens=84000" "$(grep '^tokens=' "$sl")"
+check "meter only: no fake tokens" "" "$(grep '^tokens=' "$sl")"
+out="$(run_sl "$repo" '{"session_id":"DIFF","context_window":{"context_window_size":1000000,"used_percentage":75,"current_usage":{"input_tokens":300000}}}')"
+check "different denominators" yes "$(has "$out" "meter 75% | full 30%")"
 check "pct-derived: cache pct raw"      "pct=42.5"     "$(grep '^pct=' "$sl")"
 rm -rf "$repo"
 

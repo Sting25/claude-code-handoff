@@ -307,7 +307,11 @@ if ! command -v jq >/dev/null 2>&1; then
     fi
   fi
   if [[ -z "$nojq_flag" || ! -f "$nojq_flag" ]]; then
-    echo "⚠️  handoff: jq not found on PATH — the per-turn backup (Stop hook) and the context nudge are disabled for this session. Nothing is being recorded, so /handoff will have no raw dump to fall back on. Install jq (brew install jq / apt install jq), then start a new session."
+    if [[ "${1:-}" == --brief && "${HANDOFF_MODE:-}" != full ]]; then
+      echo '{"systemMessage":"Handoff backups are disabled. Install jq, then restart."}'
+    else
+      echo "⚠️  handoff: jq not found on PATH. The per-turn backup (Stop hook) and the context nudge are disabled for this session. Nothing is being recorded, so /handoff will have no raw dump to fall back on. Install jq (brew install jq / apt install jq), then start a new session."
+    fi
     # Not `mkdir && : > f || true`: that is A && B || C, where C also runs
     # when A succeeds and B fails — shellcheck SC2015, and here it would mean
     # a failed marker write looked identical to a successful one.
@@ -403,7 +407,9 @@ sl_file="$backup_dir/.ctx_sl_${session_id}"
 # presence is durable evidence the Stop hook has run this session at all; this
 # also matches detector B's evidence set in handoff_session_start.sh, which
 # treats .ctx_model_ as one of the files ONLY the Stop hook writes.
-if [[ "${HANDOFF_NO_HEALTH_WARN:-0}" != "1" ]]; then
+brief=0
+if [[ "${1:-}" == --brief && "${HANDOFF_MODE:-}" != full ]]; then brief=1; fi
+if [[ "${HANDOFF_NO_HEALTH_WARN:-0}" != "1" && ( $brief == 0 || ! -f "$backup_dir/handoff_raw_${session_id}.md" ) ]]; then
   prompts_file="$backup_dir/.ctx_prompts_${session_id}"
   health_flag="$backup_dir/.ctx_health_${session_id}"
   HEALTH_PROMPTS="${HANDOFF_HEALTH_PROMPTS:-3}"
@@ -474,6 +480,11 @@ if [[ "${HANDOFF_NO_HEALTH_WARN:-0}" != "1" ]]; then
       fi
     fi
     if (( done_turns >= HEALTH_PROMPTS )); then
+      if (( brief )); then
+        (set -C; echo 1 > "$health_flag") 2>/dev/null || exit 0
+        echo '{"systemMessage":"No handoff backups detected. Check the Stop hook with ./install.sh --doctor."}'
+        exit 0
+      fi
       echo "⚠️  handoff: the Stop hook does not appear to be running this session: no per-turn backup has been recorded after ${done_turns} completed turns. /handoff will have no incremental dump to fall back on if invoked under context pressure. Likely causes, in order: hooks not registered or not dispatching, a symlinked .claude or handoff_backups directory, or a transcript_path the hook could not read. Run the doctor to check: ./install.sh --doctor from a clone."
       if mkdir -p "$backup_dir" 2>/dev/null; then
         : > "$health_flag" 2>/dev/null || true
@@ -491,7 +502,7 @@ sl_tokens=""
 # sl_pct: Claude Code's own context_window.used_percentage. When present (and
 # fresh) it is the number reported to the user, not our tokens/window math.
 sl_pct=""
-if [[ "${HANDOFF_CTX_NO_STATUSLINE:-0}" != "1" && -f "$sl_file" ]]; then
+if [[ "${HANDOFF_CTX_NO_STATUSLINE:-0}" != "1" && -f "$sl_file" && ! -L "$sl_file" ]]; then
   while IFS='=' read -r sl_k sl_v; do
     case "$sl_k" in
       window) [[ "$sl_v" =~ ^[0-9]+$ ]] && sl_window="$sl_v" ;;
@@ -549,6 +560,30 @@ if [[ "${HANDOFF_CTX_NO_STATUSLINE:-0}" != "1" && -f "$sl_file" ]]; then
       sl_window=""
     fi
   fi
+fi
+
+# Brief mode has no transcript-size estimator and no rule re-injection.
+# Stop owns recovery. Use the meter when available; otherwise use only
+# measured input tokens from the last Stop, never a guessed model window.
+if (( brief )); then
+  [[ ! -e "$flag_file" && ! -L "$flag_file" ]] || exit 0
+  if [[ -n "$sl_pct" ]]; then
+    [[ -n "${HANDOFF_CTX_THRESHOLD_PCT:-}" ]] || THRESHOLD_PCT=75
+    (( ${sl_pct%%.*} >= THRESHOLD_PCT )) || exit 0
+  else
+    used="$sl_tokens"
+    if [[ -z "$used" && -f "$tokens_file" && ! -L "$tokens_file" ]]; then
+      used="$(cat "$tokens_file" 2>/dev/null || true)"
+    fi
+    [[ "$used" =~ ^[0-9]{1,9}$ ]] || exit 0
+    (( THRESHOLD_TOKENS > 0 && 10#$used >= THRESHOLD_TOKENS )) || exit 0
+  fi
+  # Use the existing per-session flag, cleared by PostCompact. Reserve
+  # the notification atomically so simultaneous prompts cannot double it.
+  mkdir -p "$backup_dir" 2>/dev/null || exit 0
+  (set -C; echo 1 > "$flag_file") 2>/dev/null || exit 0
+  echo '{"systemMessage":"Context checkpoint: /handoff saves a brief for a fresh session."}'
+  exit 0
 fi
 
 # --- Transcript usage (issue #173) -------------------------------------------
@@ -930,8 +965,8 @@ else
     fi
     case "$model_base" in
       claude-fable-5-2|claude-fable-5-1|claude-fable-5|claude-mythos-5-2|claude-mythos-5-1|claude-mythos-5|claude-mythos-preview|\
-      claude-opus-5-5|claude-opus-5|claude-opus-4-8|claude-opus-4-7|\
-      claude-sonnet-5-5|claude-sonnet-5|claude-haiku-5-5)
+      claude-opus-5-6|claude-opus-5-5|claude-opus-5|claude-opus-4-8|claude-opus-4-7|\
+      claude-sonnet-5-6|claude-sonnet-5-5|claude-sonnet-5|claude-haiku-5-5)
         tbl=1000000
         [[ "${CLAUDE_CODE_DISABLE_1M_CONTEXT:-}" == "1" ]] && tbl=200000
         ;;

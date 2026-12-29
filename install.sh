@@ -9,7 +9,7 @@
 #
 # CI's install-drift job rebuilds this file into a temp path and diffs it
 # against the committed copy below; a stale install.sh fails that gate.
-# SOURCE-SHA256: deb39a6d5e74772c89f0e8307e78b81fde511620b6aff75904f9fa538eec27b4
+# SOURCE-SHA256: b6f8d5e72397ea9000b3eaca4da5b860b140aa391c4fcaa819f9802950711fae
 # install.sh — wire this repo's handoff skill into ~/.claude/.
 #
 # Full behavior/usage summary lives in usage() below — that heredoc is the
@@ -614,32 +614,25 @@ fi
 # CHANGELOG.md if you ever change the snippet shape.
 # shellcheck disable=SC2016  # $HOME is intentionally literal: the string is stored verbatim in settings.json and expanded when the hook fires, not at install time
 {
-  ss_cmd='bash $HOME/.claude/bin/handoff_session_start.sh 2>/dev/null || true'
-  se_cmd='bash $HOME/.claude/bin/write_handoff.sh --if-curated >/dev/null 2>&1 || true'
-  st_cmd='bash $HOME/.claude/bin/handoff_turn_append.sh 2>/dev/null || true'
-  up_cmd='bash $HOME/.claude/bin/handoff_ctx_check.sh 2>/dev/null || true'
-  # PreCompact reuses the SessionEnd command verbatim (same safety net, same
-  # marker for detection/removal): compaction destroys conversational context
-  # just like a session ending does — and SessionEnd hooks are skipped on a
-  # crash, so the pre-compact checkpoint matters. Installed with NO matcher so
-  # it fires on both auto and manual compaction: the matcher field's payload
-  # semantics on older CC builds are unverified, and an entry without one is
-  # the only shape guaranteed to behave identically everywhere (worst case is
-  # firing on both — which is what we want anyway; --if-curated makes it a
-  # no-op when curated content exists).
+  ss_cmd='bash "$HOME/.claude/bin/handoff_session_start.sh" --brief 2>/dev/null || true'
+  se_cmd='bash "$HOME/.claude/bin/write_handoff.sh" --if-curated --brief >/dev/null 2>&1 || true'
+  st_cmd='bash "$HOME/.claude/bin/handoff_turn_append.sh" 2>/dev/null || true'
+  up_cmd='bash "$HOME/.claude/bin/handoff_ctx_check.sh" --brief 2>/dev/null || true'
+  # Brief mode only salvages worktrees. Old installs can still use the
+  # snapshot path until they re-run this installer.
   pc_cmd="$se_cmd"
   # PostCompact: clear the per-session ctx sidecars so the freed window is
   # treated as session-start fresh (stale-high numbers can't nudge, and the
   # nudge cadence starts over). Only fires on CC >= 2.1.76.
-  post_cmd='bash $HOME/.claude/bin/handoff_compact_reset.sh 2>/dev/null || true'
+  post_cmd='bash "$HOME/.claude/bin/handoff_compact_reset.sh" 2>/dev/null || true'
   # WorktreeRemove (#142): salvage a removed worktree's handoff and raw dumps
   # into the main checkout. Fires on CC >= 2.1.300, only for worktrees Claude
   # Code created; older builds simply never fire it.
-  wr_cmd='bash $HOME/.claude/bin/handoff_worktree_remove.sh 2>/dev/null || true'
+  wr_cmd='bash "$HOME/.claude/bin/handoff_worktree_remove.sh" 2>/dev/null || true'
   # statusLine command. No `|| true` here, unlike the hooks: stdout IS the
   # product (the rendered line), and a nonzero exit just blanks the line — there
   # is no hook pipeline to poison.
-  sl_cmd='bash $HOME/.claude/bin/handoff_statusline.sh 2>/dev/null'
+  sl_cmd='bash "$HOME/.claude/bin/handoff_statusline.sh" 2>/dev/null'
 }
 perm_write="Bash(bash $HOME/.claude/bin/write_handoff.sh)"
 perm_stop="Bash(bash $HOME/.claude/bin/handoff_turn_append.sh)"
@@ -1102,19 +1095,22 @@ remove_secret_if_ours() {
 # ------------------------------------------------------------------ settings.json
 
 print_manual_snippet() {
+  # The fallback runs even when jq is unavailable. Quote the literal
+  # double quotes in hook commands for the JSON example.
+  local q='"' escaped='\"'
   cat <<EOF
 
 Paste this into $settings under "hooks" and "permissions":
 
 {
   "hooks": {
-    "SessionStart":      [{ "hooks": [{ "type": "command", "command": "$ss_cmd" }] }],
-    "SessionEnd":        [{ "hooks": [{ "type": "command", "command": "$se_cmd" }] }],
-    "PreCompact":        [{ "hooks": [{ "type": "command", "command": "$pc_cmd" }] }],
-    "PostCompact":       [{ "hooks": [{ "type": "command", "command": "$post_cmd" }] }],
-    "WorktreeRemove":    [{ "hooks": [{ "type": "command", "command": "$wr_cmd" }] }],
-    "Stop":              [{ "hooks": [{ "type": "command", "command": "$st_cmd" }] }],
-    "UserPromptSubmit":  [{ "hooks": [{ "type": "command", "command": "$up_cmd" }] }]
+    "SessionStart":      [{ "hooks": [{ "type": "command", "command": "${ss_cmd//"$q"/"$escaped"}" }] }],
+    "SessionEnd":        [{ "hooks": [{ "type": "command", "command": "${se_cmd//"$q"/"$escaped"}" }] }],
+    "PreCompact":        [{ "hooks": [{ "type": "command", "command": "${pc_cmd//"$q"/"$escaped"}" }] }],
+    "PostCompact":       [{ "hooks": [{ "type": "command", "command": "${post_cmd//"$q"/"$escaped"}" }] }],
+    "WorktreeRemove":    [{ "hooks": [{ "type": "command", "command": "${wr_cmd//"$q"/"$escaped"}" }] }],
+    "Stop":              [{ "hooks": [{ "type": "command", "command": "${st_cmd//"$q"/"$escaped"}" }] }],
+    "UserPromptSubmit":  [{ "hooks": [{ "type": "command", "command": "${up_cmd//"$q"/"$escaped"}" }] }]
   },
   "permissions": {
     "allow": [
@@ -1127,7 +1123,7 @@ Paste this into $settings under "hooks" and "permissions":
       "$perm_wr"
     ]
   },
-  "statusLine": { "type": "command", "command": "$sl_cmd" }
+  "statusLine": { "type": "command", "command": "${sl_cmd//"$q"/"$escaped"}" }
 }
 
 NOTE: only add the "statusLine" key if you don't already have a statusLine
@@ -1383,7 +1379,7 @@ maybe_install_statusline() {
     return
   fi
   echo "  skip    statusLine (you already have one — to use handoff's instead, set"
-  echo "          \"statusLine\": {\"type\": \"command\", \"command\": \"$sl_cmd\"}"
+  jq -nrc --arg command "$sl_cmd" '{statusLine: {type: "command", command: $command}}'
   echo "          yourself, or call our script from your existing statusline command)"
 }
 

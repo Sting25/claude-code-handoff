@@ -602,32 +602,25 @@ fi
 # CHANGELOG.md if you ever change the snippet shape.
 # shellcheck disable=SC2016  # $HOME is intentionally literal: the string is stored verbatim in settings.json and expanded when the hook fires, not at install time
 {
-  ss_cmd='bash $HOME/.claude/bin/handoff_session_start.sh 2>/dev/null || true'
-  se_cmd='bash $HOME/.claude/bin/write_handoff.sh --if-curated >/dev/null 2>&1 || true'
-  st_cmd='bash $HOME/.claude/bin/handoff_turn_append.sh 2>/dev/null || true'
-  up_cmd='bash $HOME/.claude/bin/handoff_ctx_check.sh 2>/dev/null || true'
-  # PreCompact reuses the SessionEnd command verbatim (same safety net, same
-  # marker for detection/removal): compaction destroys conversational context
-  # just like a session ending does — and SessionEnd hooks are skipped on a
-  # crash, so the pre-compact checkpoint matters. Installed with NO matcher so
-  # it fires on both auto and manual compaction: the matcher field's payload
-  # semantics on older CC builds are unverified, and an entry without one is
-  # the only shape guaranteed to behave identically everywhere (worst case is
-  # firing on both — which is what we want anyway; --if-curated makes it a
-  # no-op when curated content exists).
+  ss_cmd='bash "$HOME/.claude/bin/handoff_session_start.sh" --brief 2>/dev/null || true'
+  se_cmd='bash "$HOME/.claude/bin/write_handoff.sh" --if-curated --brief >/dev/null 2>&1 || true'
+  st_cmd='bash "$HOME/.claude/bin/handoff_turn_append.sh" 2>/dev/null || true'
+  up_cmd='bash "$HOME/.claude/bin/handoff_ctx_check.sh" --brief 2>/dev/null || true'
+  # Brief mode only salvages worktrees. Old installs can still use the
+  # snapshot path until they re-run this installer.
   pc_cmd="$se_cmd"
   # PostCompact: clear the per-session ctx sidecars so the freed window is
   # treated as session-start fresh (stale-high numbers can't nudge, and the
   # nudge cadence starts over). Only fires on CC >= 2.1.76.
-  post_cmd='bash $HOME/.claude/bin/handoff_compact_reset.sh 2>/dev/null || true'
+  post_cmd='bash "$HOME/.claude/bin/handoff_compact_reset.sh" 2>/dev/null || true'
   # WorktreeRemove (#142): salvage a removed worktree's handoff and raw dumps
   # into the main checkout. Fires on CC >= 2.1.300, only for worktrees Claude
   # Code created; older builds simply never fire it.
-  wr_cmd='bash $HOME/.claude/bin/handoff_worktree_remove.sh 2>/dev/null || true'
+  wr_cmd='bash "$HOME/.claude/bin/handoff_worktree_remove.sh" 2>/dev/null || true'
   # statusLine command. No `|| true` here, unlike the hooks: stdout IS the
   # product (the rendered line), and a nonzero exit just blanks the line — there
   # is no hook pipeline to poison.
-  sl_cmd='bash $HOME/.claude/bin/handoff_statusline.sh 2>/dev/null'
+  sl_cmd='bash "$HOME/.claude/bin/handoff_statusline.sh" 2>/dev/null'
 }
 perm_write="Bash(bash $HOME/.claude/bin/write_handoff.sh)"
 perm_stop="Bash(bash $HOME/.claude/bin/handoff_turn_append.sh)"
