@@ -4,6 +4,11 @@ Use `/handoff` to save what the next session needs to know. A fresh
 session loads the brief. Git details, history and crash backups stay on
 disk until needed.
 
+> **Already using Handoff? [Copy the project upgrade prompt](docs/upgrade-prompt.md)**
+>
+> Paste it into Claude Code in the project you want to update. It checks
+> for custom settings and backs up your handoffs before making changes.
+
 - **Works in:** the Claude Code CLI and the desktop app, in git and
   non-git projects.
 - **Installs with:** one shell script. No package manager, no plugin.
