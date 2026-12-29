@@ -176,40 +176,15 @@ corruption and casual tampering, not a fully compromised host.
 
 ### Migrating from the plugin
 
-If you installed version 0.19 or earlier as a Claude Code plugin, follow
-these steps to switch to the current installer.
+If you installed Handoff as a plugin in version 0.19 or earlier, run
+`bash install.sh --doctor` from the new checkout. When it finds the
+old installation, it prints the removal commands. Confirm the scope
+before running them. Keep your signing key so earlier handoffs can
+still be verified.
 
-1. Remove the plugin at the scope you installed it with.
-   `claude plugin list` shows the scope. For a global install:
-
-   ```bash
-   claude plugin uninstall claude-code-handoff@claude-code-handoff --scope user
-   ```
-
-   For a per-project install, run it from inside the project (use
-   `--scope local` if that is how you installed it):
-
-   ```bash
-   cd <dir>
-   claude plugin uninstall claude-code-handoff@claude-code-handoff --scope project
-   ```
-
-2. Remove the marketplace entry:
-
-   ```bash
-   claude plugin marketplace remove claude-code-handoff
-   ```
-
-3. Install the scripts and wire the project:
-
-   ```bash
-   ./install.sh --scope project --project <dir>
-   ```
-
-The signing key is the same file the plugin used, so handoffs it
-signed keep verifying after the switch. Until the plugin is removed,
-the installer and `./install.sh --doctor` remind you, because both
-sets of hooks would otherwise run on every event.
+Follow the [quick start](../README.md#quick-start) using the checkout
+you already have. Run the project doctor again to check for duplicate
+hooks.
 
 ## What it needs
 
