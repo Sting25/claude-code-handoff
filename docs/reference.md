@@ -1,8 +1,8 @@
 # Reference
 
-Deep reference material for claude-code-handoff. The
-[README](../README.md) summarizes each of these topics; this file holds
-the full detail. For the design philosophy behind the pattern, see
+Deep reference material for claude-code-handoff. Start with the
+[quick start](../README.md#quick-start) or the [setup guide](setup.md).
+For the design philosophy behind the pattern, see
 [handoff-pattern.md](handoff-pattern.md); for the skill spec and full
 env-var list, see [skills/handoff/README.md](../skills/handoff/README.md).
 
@@ -924,10 +924,8 @@ is the preferred path; `SessionEnd` is the safety net for unplanned exits.
 
 ## Advanced environment variables
 
-These are implemented and supported, but deliberately kept out of the
-README's configuration block — you should not need any of them for a
-normal install. They are listed here so every variable meant to be set
-is documented; internal heading and marker strings are not listed.
+Most projects can use the defaults. This list covers user settings and
+excludes internal headings and markers.
 
 **`CLAUDE_HOME`** — install target, default `$HOME/.claude`. Everything
 the installer writes goes under it, and `handoff_secret_path` resolves
@@ -1265,7 +1263,7 @@ every hook runs twice. The installer (a `NOTE:`) and `--doctor` (a
 it must list this tool (a cache directory can outlive an uninstall, so
 the cache alone would warn forever); with no such file, the plugin cache
 directory decides. The message names the location and the two commands
-that finish the migration (see the README's "Migrating from the plugin").
+that finish the migration (see [Migrating from the plugin](setup.md#migrating-from-the-plugin)).
 It is advisory: it never fails the install or the doctor.
 
 ### Install modes: symlink vs. copy
@@ -1395,12 +1393,9 @@ Pass `--keep-secret` to skip that deletion entirely:
 ./install.sh --uninstall --keep-secret
 ```
 
-Use this when you uninstall only to reinstall (for example moving the
-wiring from user scope to `--scope project`, see the README's [Keeping
-signed handoffs across a
-reinstall](../README.md#keeping-signed-handoffs-across-a-reinstall)),
-not when you're removing the tool for good. The secret is per-machine
-identity, not per-install state, and every install reads it from the
+Use this to keep your signing key when switching from user scope to
+`--scope project`. See the [reinstall guide](setup.md#keeping-signed-handoffs-across-a-reinstall).
+Every install on the same machine reads the key from the
 same default path, so any already-signed `handoff_current.md` (and
 anything in `handoff_history/`) keeps verifying as binding rules across
 the reinstall instead of silently downgrading to reference data (issue
