@@ -9,7 +9,7 @@
 #
 # CI's install-drift job rebuilds this file into a temp path and diffs it
 # against the committed copy below; a stale install.sh fails that gate.
-# SOURCE-SHA256: b6f8d5e72397ea9000b3eaca4da5b860b140aa391c4fcaa819f9802950711fae
+# SOURCE-SHA256: dc542583282ffd38b56764600730c9f08bc0fdbcf8107ec5ac4b81754b85b046
 # install.sh — wire this repo's handoff skill into ~/.claude/.
 #
 # Full behavior/usage summary lives in usage() below — that heredoc is the
@@ -2791,7 +2791,14 @@ doctor() {
   if command -v jq >/dev/null 2>&1 && [[ -f "$settings" ]]; then
     settings_usable "$settings" || usable_rc=$?
   fi
-  if command -v jq >/dev/null 2>&1 && [[ ! -f "$settings" ]]; then
+  # A user settings symlink can resolve behind an unsearchable directory.
+  # In that case -f fails just as it would for a missing file (#231).
+  # Project scope already checks this with settings_has_our_hooks above.
+  if [[ "$scope" == user ]] && settings_dir_unsearchable "$settings"; then
+    echo "  BROKEN  $(shown_path "$settings") cannot be read (check its permissions)"
+    broken=$((broken + 1))
+    echo
+  elif command -v jq >/dev/null 2>&1 && [[ ! -f "$settings" ]]; then
     sl_unset_line
     echo
   elif command -v jq >/dev/null 2>&1 && [[ -f "$settings" ]] && [[ $usable_rc -eq 2 ]]; then

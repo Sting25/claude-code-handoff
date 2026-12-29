@@ -158,4 +158,22 @@ check "J: no false 'created with {}'"        no  "$(has "$OUT" "created with {}"
 check "J: no jq failure reported"            no  "$(has "$OUT" "jq failed")"
 check "J: nothing written"                   no  "$([[ -e "$(S)" ]] && echo yes || echo no)"
 
+# A relative link may be visible even though an ancestor of its target
+# prevents stat from reaching the settings file (#231).
+fresh_sandbox
+inst --scope user --copy
+check "user install for linked settings" 0 "$RC"
+must mkdir -p "$H/vault/nested"
+must mv "$H/.claude/settings.json" "$H/vault/nested/settings.json"
+must ln -s ../vault/nested/settings.json "$H/.claude/settings.json"
+must chmod 000 "$H/vault"
+inst --doctor
+must chmod 700 "$H/vault"
+check "hidden settings target fails doctor" 1 "$RC"
+check "hidden settings target names permissions" yes "$(has "$OUT" "cannot be read (check its permissions)")"
+check "hidden settings target never reports healthy" no "$(has "$OUT" "all hooks resolve")"
+inst --doctor
+check "searchable settings target passes doctor" 0 "$RC"
+check "doctor preserved the link" yes "$(if [[ -L "$H/.claude/settings.json" ]]; then echo yes; fi)"
+
 finish

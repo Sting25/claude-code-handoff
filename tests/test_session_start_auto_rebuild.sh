@@ -3,8 +3,8 @@
 # (issue #78): when handoff_current.md is MISSING or CORRUPTED (zero-length,
 # no markdown heading anywhere, or a malformed HANDOFF_HMAC trailer line),
 # the hook assembles a best-effort, clearly-marked AUTO-REBUILT snapshot from
-# the newest .claude/handoff_history/ file plus the newest
-# .claude/handoff_backups/ raw dump, and still points at /handoff-recover for
+# the newest .claude/handoff_history/ file alone. Raw sessions require
+# explicit selection (#104). The hook still points at /handoff-recover for
 # a curated, persisted pass.
 #
 # What this file does NOT re-test: the tiered provenance gate itself
@@ -65,7 +65,7 @@ check "missing+artifacts: exit 0"            0   "$rc"
 check "missing+artifacts: AUTO-REBUILT"      yes "$(has "$out" "AUTO-REBUILT")"
 check "missing+artifacts: header"            yes "$(has "$out" "## Auto-rebuilt handoff")"
 check "missing+artifacts: history content"   yes "$(has "$out" MARKER_HIST_MISSING)"
-check "missing+artifacts: dump content"      yes "$(has "$out" MARKER_DUMP_MISSING)"
+check "missing+artifacts: no raw dump"       no  "$(has "$out" MARKER_DUMP_MISSING)"
 check "missing+artifacts: recover banner"    yes "$(has "$out" "ACTION: RUN /handoff-recover")"
 check "missing+artifacts: not saved wording" yes "$(has "$out" "not saved")"
 check "missing+artifacts: no binding block"  no  "$(has "$out" "$BOUND_HDR")"
@@ -102,7 +102,7 @@ mk_dump "$proj" sidmalformed "MARKER_DUMP_MALFORMED"
 out="$(run_ss "$proj")"; rc=$?
 check "malformed HMAC: exit 0"         0   "$rc"
 check "malformed HMAC: reason named"   yes "$(has "$out" "malformed HANDOFF_HMAC")"
-check "malformed HMAC: dump content"   yes "$(has "$out" MARKER_DUMP_MALFORMED)"
+check "malformed HMAC: no raw dump"    no  "$(has "$out" MARKER_DUMP_MALFORMED)"
 rm -rf "$proj"
 
 # --- 6. Newest history file wins over an older one ---------------------------
@@ -115,16 +115,24 @@ check "newest history wins: newer present" yes "$(has "$out" MARKER_HIST_NEWER)"
 check "newest history wins: older absent"  no  "$(has "$out" MARKER_HIST_OLDER)"
 rm -rf "$proj"
 
-# --- 7. Newest raw dump by mtime wins, excluding the CURRENT session's own --
+# --- 7. A newer dump can belong to a live sibling (#104).
 proj="$(mk_project)"
-: > "$proj/.claude/handoff_current.md"
-mk_dump "$proj" oldsid "MARKER_DUMP_PREVIOUS_SESSION"
+mk_dump "$proj" oldsid "MARKER_DUMP_CRASHED"
+mk_dump "$proj" sibling "MARKER_DUMP_LIVE"
 mk_dump "$proj" newsid "MARKER_DUMP_THIS_SESSION"
-touch -t 202601010000 "$proj/.claude/handoff_backups/handoff_raw_oldsid.md"
-touch -t 202602020000 "$proj/.claude/handoff_backups/handoff_raw_newsid.md"
-out="$(run_ss_payload "$proj" '{"session_id":"newsid"}')"
-check "own-session dump excluded: previous shown" yes "$(has "$out" MARKER_DUMP_PREVIOUS_SESSION)"
-check "own-session dump excluded: own excluded"   no  "$(has "$out" MARKER_DUMP_THIS_SESSION)"
+backups="$proj/.claude/handoff_backups"
+must touch -t 202601010000 "$backups/handoff_raw_oldsid.md"
+for state in missing damaged; do
+  if [[ "$state" == damaged ]]; then : > "$proj/.claude/handoff_current.md"; fi
+  out="$(run_ss_payload "$proj" '{"session_id":"newsid"}')"
+  check "$state: no session auto-selected" no "$(has "$out" MARKER_DUMP_)"
+  check "$state: no sibling filename" no "$(has "$out" handoff_raw_sibling)"
+  check "$state: recovery offered" yes "$(has "$out" "/handoff-recover")"
+done
+out="$(cd "$proj" && HANDOFF_BACKUP_DIR="$backups" HANDOFF_PROJECTS_DIR="$proj/missing" \
+  bash "$REPO_ROOT/bin/handoff_recover_tail.sh" --preview oldsid)"
+check "selected crash still recoverable" yes "$(has "$out" MARKER_DUMP_CRASHED)"
+check "selected crash excludes live sibling" no "$(has "$out" MARKER_DUMP_LIVE)"
 rm -rf "$proj"
 
 # --- 8. NEGATIVE CONTROL: a source with a well-formed-but-FAILING HMAC (the
@@ -195,12 +203,13 @@ rm -rf "$proj"
 #      content. Mirrors the existing placeholder-fallback semantics exactly.
 proj="$(mk_project)"
 : > "$proj/.claude/handoff_current.md"
+mk_history "$proj" handoff_2026-01-01_000000.md MARKER_HIST_TOGGLE
 mk_dump "$proj" sid12 "MARKER_DUMP_TOGGLE"
 out="$(run_ss "$proj" HANDOFF_SS_DISABLE_FALLBACK=1)"
-check "DISABLE_FALLBACK: no content"    no  "$(has "$out" MARKER_DUMP_TOGGLE)"
+check "DISABLE_FALLBACK: no content"    no  "$(has "$out" MARKER_HIST_TOGGLE)"
 check "DISABLE_FALLBACK: banner stays"  yes "$(has "$out" "ACTION: RUN /handoff-recover")"
 out2="$(run_ss "$proj" HANDOFF_SS_DISABLE_RECOVER=1)"
-check "DISABLE_RECOVER: content stays"  yes "$(has "$out2" MARKER_DUMP_TOGGLE)"
+check "DISABLE_RECOVER: content stays"  yes "$(has "$out2" MARKER_HIST_TOGGLE)"
 check "DISABLE_RECOVER: no banner"      no  "$(has "$out2" "ACTION: RUN /handoff-recover")"
 rm -rf "$proj"
 

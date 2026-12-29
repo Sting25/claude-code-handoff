@@ -65,33 +65,18 @@ Three slash commands plus two automatic paths (the auto-rebuild and the
   thin, when you reference work from a session further back than
   yesterday, or to give a sibling re-entering the repo continuity
   deeper than the last session alone.
-- **Auto-rebuild (automatic, no command to run):** before any of the
-  above, if the `SessionStart` hook finds `.claude/handoff_current.md`
-  missing, refused (a symlink), zero-length, missing any markdown
-  heading, or carrying a malformed `HANDOFF_HMAC` trailer (a prefix
-  present but not 64 lowercase hex), it composes a best-effort
-  replacement from the newest valid `handoff_history/` snapshot plus
-  the newest raw per-turn dump under `handoff_backups/` (excluding
-  this session's own in-progress dump). The rebuild is emitted into
-  session context only, labeled `AUTO-REBUILT` with each source named,
-  through the same untrusted-defang path any unsigned document takes:
-  it is never written to disk and never signed, so nothing persists
-  for a later session to mistakenly trust. It's followed by the
-  `ACTION: RUN /handoff-recover` banner below for a curated pass. A
-  well-formed but non-verifying HMAC, or unbalanced skeleton markers,
-  does not trigger a rebuild; those documents still load as untrusted
-  reference data with warnings, unchanged from before.
-- **`/handoff-recover` (prompted by an ACTION banner from the SessionStart hook):**
-  composes a retroactive curated handoff when the previous session
-  ended without `/handoff` — crashed, killed, or just never
-  invoked. When the SessionStart hook detects the placeholder Notes
-  block, it prints an `ACTION: RUN /handoff-recover` banner; the
-  skill reads the previous session's raw per-turn dump under
-  `.claude/handoff_backups/`, the prior curated handoff under
-  `.claude/handoff_history/`, and (if present) the host-wide
-  session registry, then reconstructs what the lost session would
-  have written and persists it back into `handoff_current.md` so
-  the recovery survives into future history.
+- **Full-mode fallback.** If the current handoff is missing, a symlink,
+  empty, missing a heading or has a malformed signature trailer, startup
+  can show the newest dated handoff from `handoff_history/`. It labels
+  this `AUTO-REBUILT`, treats it as untrusted reference material and
+  leaves the file on disk untouched. A well-formed signature that fails
+  verification still loads as untrusted data with a warning.
+- **Crash recovery.** Run `/handoff recover` or `/handoff-recover`
+  and choose a session. A newer log may belong to a session still in
+  progress. Neither startup mode reads raw turns automatically. The
+  preview shows the end of the selected backup and any recoverable
+  transcript tail after the last recorded turn. Ask to save if you
+  want the recovered summary to become the current handoff.
 - **`SessionEnd` hook (automatic, safety net):** on clean session
   exit, fires the same snapshot script — but no model is in the loop,
   so the "Notes from this session" block stays empty. You get git
@@ -189,10 +174,10 @@ above it.
 set, else from the status line's `context_window_size` while that cache is
 live, else from the session's own model id: a `[1m]` suffix means 1M, an id
 matching `HANDOFF_CTX_1M_MODEL_REGEX` (if you set it) means 1M, and
-otherwise a built-in table checked against the model docs decides (1M:
-Fable 5, 5.1 and 5.2, Mythos 5, 5.1, 5.2 and Preview, Opus 4.7, 4.8, 5
-and 5.5, Sonnet 5 and 5.5, Haiku 5.5; 200k: Opus, Sonnet and Haiku 4.5;
-`CLAUDE_CODE_DISABLE_1M_CONTEXT=1` is honored). Only a listed id matches,
+otherwise the hook checks its model table. The 1M entries include
+Fable 5, 5.1 and 5.2, Mythos 5, 5.1, 5.2 and Preview, Opus 4.7, 4.8, 5,
+5.5 and 5.6, Sonnet 5, 5.5 and 5.6, Haiku 5.5. The 4.5 models use 200k.
+The hook honors `CLAUDE_CODE_DISABLE_1M_CONTEXT=1`. Only a listed id matches,
 so one the table does not list (`claude-opus-5-1`, for example) leaves
 the window unknown. Opus 4.6 and Sonnet 4.6 run
 at 200k or 1M depending on the variant picked, which the model id does not
@@ -203,12 +188,17 @@ instead, with `HANDOFF_CTX_COOLDOWN_KB` / `HANDOFF_CTX_COOLDOWN_TOKENS`
 spacing the repeats. That absolute gate never applies when the window is
 known: on a 1M window it used to fire at 10% (issue #173).
 
-If Claude Code compacts earlier than the nudge fires, the nudge never
-appears: a low `autoCompactWindow` setting or
-`CLAUDE_CODE_AUTO_COMPACT_WINDOW` (for example 200000 on a 1M model)
-compacts at about 20% of the window, before the 30% threshold is reached.
-Lower `HANDOFF_CTX_THRESHOLD_PCT` there, or pin
-`HANDOFF_CTX_WINDOW_TOKENS` to the compaction window.
+**Live meter and full capacity.** Claude Code's live percentage can
+measure progress toward compaction. For example, 300k tokens can show
+75% on the meter while using 30% of a 1M model. The reminder labels
+the live figure separately. The status line never infers tokens by
+multiplying the meter percentage by full capacity.
+
+Full mode uses the live percentage when available. Without it, 30% of
+a known 1M window is 300k tokens. If compaction happens earlier, set
+`HANDOFF_CTX_WINDOW_TOKENS` to your desired budget. This overrides the
+meter in full mode. Brief mode gives one notice at 75% on the meter
+or, without a meter, at 100k measured tokens by default.
 
 Every reminder says where each number came from, for example
 `Context at ~312000 tokens (measured from the transcript's last usage
@@ -334,7 +324,7 @@ that deliberately runs without the per-turn safety net (e.g. only
 renders one plain line at the bottom of Claude Code:
 
 ```
-Fable | ctx 34% (340k/1000k) | handoff: curated
+Opus | meter 75% | full 30% (300k/1000k) | handoff: curated
 ```
 
 The `handoff:` segment reads `none` (no snapshot yet), `auto` (the
@@ -1015,7 +1005,7 @@ output instead of silently disabling trimming.
 **`HANDOFF_SS_DISABLE_FALLBACK`** (default unset). Set to `1` and the
 `SessionStart` hook never auto-includes a history snapshot when the
 current doc's Notes are the placeholder. The auto-rebuild for a missing
-or corrupted doc then loads no sources either (its warning and the
+or corrupted doc then skips history too (its warning and the
 `/handoff-recover` banner still print).
 
 **`HANDOFF_SS_DISABLE_RECOVER`** (default unset). Set to `1` and the

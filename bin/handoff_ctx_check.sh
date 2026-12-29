@@ -1157,6 +1157,11 @@ elif (( pct_over )); then
   fi
   ctx_head="Context at ~${est_tokens} tokens (${tok_src}): the measured count exceeds ${over_what}, so no percentage is given."
   flag_example="about ${est_tokens} tokens of context used, more than ${over_what}"
+elif (( pct_from_sl )) && [[ -n "$window_tokens" ]]; then
+  # The live meter can use the auto-compact budget, even when the cache
+  # also provides the full model capacity (#249).
+  flag_example="~${pct}% on Claude Code's meter"
+  ctx_head="Context at ~${est_tokens} tokens (${tok_src}), ${flag_example}."
 elif [[ -n "$pct" && -n "$window_tokens" ]]; then
   ctx_head="Context at ~${est_tokens} tokens (${tok_src}), ~${pct}% of a ${window_tokens}-token window (${win_src}; percentage is ${pct_src})."
   flag_example="~${pct}% of context used (${window_tokens}-token window ${win_src})"
