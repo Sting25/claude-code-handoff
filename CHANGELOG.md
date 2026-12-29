@@ -12,6 +12,12 @@ are appended).
 
 ## [Unreleased]
 
+### Fixed
+
+- Startup no longer loads raw turns from a concurrent session. Use `/handoff recover` to select a crash backup. Full mode can still show archived notes (#104).
+- Full-mode reminders label Claude Code's live meter separately from model capacity. Tests cover Opus 5.6 and Sonnet 5.6 at 1M tokens and unknown model IDs. Reminder timing is unchanged (#249).
+- `./install.sh --doctor` now reports a permissions error and exits nonzero when it cannot reach a user settings link target (#231).
+
 ### Changed
 
 - Re-run the installer with your existing scope to enable brief mode. SessionStart, UserPromptSubmit, SessionEnd and PreCompact now pass `--brief`. Installed commands quote paths with spaces. No new permission entries. Set `HANDOFF_MODE=full` to retain the previous hook behavior.

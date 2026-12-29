@@ -51,8 +51,9 @@ context and tool results in its conversation. In brief mode this can
 include saved notes and verified constraints. Selecting a recovery or
 history entry can also send conversation excerpts to your configured
 model provider. Raw backups may contain sensitive text. Inspect them
-locally before requesting a preview if that matters. Full mode can also
-load backup excerpts automatically.
+locally before requesting a preview if that matters. Full mode can load an
+archived handoff automatically. Neither mode loads raw turns at startup.
+Choose the session to preview with `/handoff recover`.
 
 Handoff files can contain session notes (summaries of your work,
 file paths, decisions), so treat them like any other working notes.

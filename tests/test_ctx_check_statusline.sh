@@ -130,10 +130,21 @@ rm -rf "$repo"
 repo="$(mk_repo)"; seed "$repo" CCPCT 4000 100
 seed_sl "$repo" CCPCT "window=1000" "tokens=600" "pct=73.4"
 out="$(run_cc_auto "$repo" CCPCT)"
-check "sl pct reported -> 73%"          yes "$(has "$out" "~73% of a 1000-token window")"
+check "sl pct reported -> 73%"          yes "$(has "$out" "~73% on Claude Code's meter")"
 check "sl pct reported -> not our 60%"  no  "$(has "$out" "60%")"
 check "sl pct reported -> no estimate"  no  "$(has "$out" "estimated")"
 rm -rf "$repo"
+
+# A live meter can have a different denominator from the model window (#249).
+for mode in suggest act; do
+  repo="$(mk_repo)"; seed "$repo" LIVE 4000 300000
+  seed_sl "$repo" LIVE "window=1000000" "tokens=300000" "pct=75"
+  out="$(run_cc_auto "$repo" LIVE HANDOFF_CTX_REMINDER_MODE="$mode")"
+  check "$mode: actual count" yes "$(has "$out" "300000 tokens")"
+  check "$mode: live meter" yes "$(has "$out" "~75% on Claude Code's meter")"
+  check "$mode: no implied full-window denominator" no "$(has "$out" "1000000-token window")"
+  rm -rf "$repo"
+done
 
 # Env pin beats CC's pct: the user chose a different budget, so report the
 # pinned-window math (600/1000 = 60%), not CC's 73.
@@ -189,7 +200,7 @@ rm -rf "$repo"
 repo="$(mk_repo)"; seed "$repo" PCT100 4000 600
 seed_sl "$repo" PCT100 "window=1000" "tokens=600" "pct=100.00"
 out="$(run_cc_auto "$repo" PCT100)"
-check "pct=100.00 accepted" yes "$(has "$out" "~100% of a 1000-token window")"
+check "pct=100.00 accepted" yes "$(has "$out" "~100% on Claude Code's meter")"
 rm -rf "$repo"
 
 # --- F5 / #173: no guessed window is ever printed ---------------------------

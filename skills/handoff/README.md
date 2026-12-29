@@ -155,6 +155,9 @@ Manual install:
      curated (failing that, the newest whose Rules are curated) so the
      new session has curated prose from an earlier session. Adds a
      one-line pointer to the history dir when entries exist.
+     When the current handoff is missing or damaged, full mode can
+     show archived notes. Raw logs require a session selection via
+     `/handoff recover` in both modes.
    - **`Stop`** makes the raw-dump backup incremental — fires after
      every assistant turn, appends to
      `.claude/handoff_backups/handoff_raw_<session_id>.md`, prunes to
@@ -166,8 +169,8 @@ Manual install:
      sized from the session's own model), and the
      transcript JSONL byte size into `.ctx_<session_id>` as a fallback.
    - **`UserPromptSubmit`** reads those files on the next prompt and,
-     together with the transcript's last usage record, at 30% of the
-     context window and then every 5 percentage points, injects a
+     together with the transcript's last usage record, at 30% on the
+     live meter or calculated window and then every 5 points, injects a
      `<system-reminder>` telling the assistant to flag a `/handoff`
      moment passively. The signal is the actual token count, the same
      precision as `/context`. The window comes from
@@ -176,6 +179,8 @@ Manual install:
      model id checked against a built-in model table; when none
      applies the reminder says the window is unknown, gives no
      percentage, and fires at 100,000 tokens instead.
+     A live meter may track compaction. Its percentage is labeled
+     separately and never multiplied by full capacity to estimate tokens.
    - **`SessionEnd`** runs `write_handoff.sh --if-curated`: a mechanical
      git-state safety net, so a session that ends without `/handoff`
      still leaves something to load. It writes an auto handoff when no
@@ -292,7 +297,7 @@ export HANDOFF_SYSTEMLOG_FILE=SYSTEM_LOG.md
 
 # Disable the SessionStart auto-include of the newest curated history
 # entry when handoff_current.md has placeholder-only Notes (and the
-# sources of the auto-rebuild when it is missing or corrupted).
+# history fallback when it is missing or corrupted).
 # Default: unset (fallback enabled).
 export HANDOFF_SS_DISABLE_FALLBACK=1
 
@@ -309,8 +314,8 @@ export HANDOFF_SS_DISABLE_RECOVER=1
 # context_window_size while that cache is live, else from the session's
 # own model id: a "[1m]" suffix means 1M, an id matching
 # HANDOFF_CTX_1M_MODEL_REGEX (if set) means 1M, otherwise a built-in table
-# checked against the model docs (Claude 5 family and Opus 4.7 and later:
-# 1M; 4.5 models: 200k). When nothing applies the window is unknown: the
+# of known IDs (including Opus 5.6 and Sonnet 5.6 at 1M).
+# When nothing applies the window is unknown. The
 # reminder says so and gives no percentage. Set this to pin a budget.
 export HANDOFF_CTX_WINDOW_TOKENS=200000
 
