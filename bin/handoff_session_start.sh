@@ -865,6 +865,17 @@ if (( brief )); then
     /^## Notes from this session$/ { notes=1; next }
     !notes || /^<!-- HANDOFF_(SKEL_)?HMAC:/ || /HANDOFF_LATER_SESSION sid=/ {next}
     /^<!-- HANDOFF_PLACEHOLDER:/ {exit}
+    # Some older saves replaced only the sentinel. Remove the exact
+    # stock block, leaving any real notes that followed it intact.
+    /^_The \/handoff skill should replace this entire block \(sentinel$/ {template=1}
+    template {
+      pending=pending $0 ORS
+      if (/^SessionEnd safety-net detects whether curation has happened\._$/) {
+        template=0; pending=""
+      }
+      next
+    }
+    END {printf "%s", pending}
     /^[[:space:]]*$/ {next}
     {print}
   ' "$current" | defang_untrusted)"

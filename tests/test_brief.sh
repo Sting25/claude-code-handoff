@@ -112,4 +112,21 @@ echo 'tamper' >>"$doc"
 out="$(hook SessionStart author)"
 check 'tampered pin excluded' no "$(has "$out" 'PIN_REQUIRE_TESTS')"
 check 'unverified brief labeled' yes "$(has "$out" 'Unverified')"
+# Partial curation by an older skill can leave the original template and
+# a long list of session pointers. Neither belongs in a fresh context.
+must bash "$bin/write_handoff.sh" --session-id author </dev/null >/dev/null
+awk '
+  /^<!-- HANDOFF_PLACEHOLDER:/ {
+    for (i=0; i<40; i++) print "> Later (HANDOFF_LATER_SESSION sid=" i " t=1)"
+    print "ORIGINAL_DECISION"; next
+  }
+  { print }
+  /^SessionEnd safety-net detects/ { print "FOLLOWUP_DECISION" }
+' "$doc" >"$t/partial"
+must cp "$t/partial" "$doc"
+out="$(hook SessionStart upgraded)"
+check 'legacy decision retained' yes "$(has "$out" 'ORIGINAL_DECISION')"
+check 'later decision retained' yes "$(has "$out" 'FOLLOWUP_DECISION')"
+check 'no template instructions' no "$(has "$out" 'skill should replace')"
+check 'no session pointers' no "$(has "$out" 'HANDOFF_LATER_SESSION')"
 finish
