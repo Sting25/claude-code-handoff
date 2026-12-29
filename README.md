@@ -131,13 +131,17 @@ the hooks.
 
 ### Check, update, uninstall
 
+[Copy the project upgrade prompt](docs/upgrade-prompt.md) into Claude Code
+from the project you want to update. It checks for personal edits, backs
+up your handoffs and asks before moving global hooks.
+
 - **Check:** `./install.sh --doctor` confirms every installed hook
   still resolves. Add `--scope project --project <dir>` to check one
   project.
-- **Update:** `git pull` in the clone. The install is a set of
-  symlinks, so the new scripts are live in your next session. Re-run
-  `./install.sh` only when [CHANGELOG.md](CHANGELOG.md) says a hook
-  changed.
+- **Update** with `git pull --ff-only` in a clean clone, then re-run the
+  installer with the same project path, scope and `--local` choice.
+  This updates copied files and refreshes the hook commands. Restart
+  Claude Code after installing.
 - **Uninstall one project:**
   `./install.sh --uninstall --scope project --project ~/code/myapp`.
   This strips only that project's settings file. The shared scripts,
